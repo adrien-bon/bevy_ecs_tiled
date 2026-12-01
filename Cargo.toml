@@ -57,7 +57,7 @@ tiled = { version = "0.16", default-features = false }
 
 # Utilities
 thiserror = "2.0"
-geo = "0.33"
+geo = "0.34"
 regex = "1.13"
 
 # Optional dependencies, enabled via features.
