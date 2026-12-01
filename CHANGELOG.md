@@ -2,6 +2,8 @@
 
 ## [unreleased]
 
+## v0.16.1
+
 ### Features
 
 - Bump geo to v0.34 (#261)
