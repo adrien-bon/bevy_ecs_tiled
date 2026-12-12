@@ -79,7 +79,7 @@ impl Plugin for TiledDebugWorldStreamingPlugin {
 }
 
 fn draw_camera_rect(
-    camera_query: Query<(&Transform, Option<&Projection>), With<Camera>>,
+    camera_query: Query<(&GlobalTransform, Option<&Projection>), With<Camera>>,
     world_query: Query<&TiledWorldStreaming>,
     config: Res<TiledDebugWorldStreamingConfig>,
     mut gizmos: Gizmos<TiledDebugGizmos>,

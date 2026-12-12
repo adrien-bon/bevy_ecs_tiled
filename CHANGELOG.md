@@ -6,6 +6,7 @@
 
 - World streaming uses the actual bounding box of the map rendered tiles, including tiles images overflowing the map grid (see new `TiledMapAsset::render_aabb()` and `TiledMapAsset::local_aabb()` methods), instead of the map rect from the `.world` file. World rotation and scale are now taken into account, and `TiledDebugWorldStreamingPlugin` draws map boundaries rotated along with the world. `TiledDebugMapAabbPlugin` now draws the bounding box of the rendered tiles, including tiles images
 - World streaming area is given in screen pixels: it is scaled by the camera `OrthographicProjection::scale`, so it follows the camera zoom. `TiledDebugWorldStreamingPlugin` draws the scaled area
+- World streaming area is centered on the camera `GlobalTransform` instead of its `Transform`, so cameras with a parent entity (for instance following a player) are handled
 
 ## v0.16.1
 

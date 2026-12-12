@@ -22,7 +22,7 @@ pub enum TiledWorldStreaming {
     /// No streaming: all the maps of the world are spawned.
     #[default]
     Disabled,
-    /// Only spawn the maps overlapping an area centered on each [`Camera`].
+    /// Only spawn the maps overlapping an area centered on each [`Camera`] (using its [`GlobalTransform`]).
     ///
     /// The value is the half size of this area, in screen pixels: a map is spawned if its bounding box overlaps
     /// the `[camera - area * scale, camera + area * scale]` rectangle, where `scale` is the camera
@@ -51,22 +51,15 @@ impl TiledWorldStreaming {
     /// The area is scaled according to the camera [`OrthographicProjection::scale`].
     pub(crate) fn camera_area(
         &self,
-        camera_transform: &Transform,
+        camera_transform: &GlobalTransform,
         projection: Option<&Projection>,
     ) -> Option<Aabb2d> {
         let scale = match projection {
             Some(Projection::Orthographic(ortho)) => ortho.scale,
             _ => 1.,
         };
-        self.area().map(|area| {
-            Aabb2d::new(
-                Vec2::new(
-                    camera_transform.translation.x,
-                    camera_transform.translation.y,
-                ),
-                area * scale,
-            )
-        })
+        self.area()
+            .map(|area| Aabb2d::new(camera_transform.translation().truncate(), area * scale))
     }
 }
 
@@ -81,7 +74,10 @@ pub(crate) fn plugin(app: &mut App) {
 fn handle_world_streaming(
     // Do not filter on `Changed<Transform>`: we need all cameras every frame, otherwise
     // a frame where no camera moved would be seen as "no map visible" and despawn every map.
-    camera_query: Query<(&Transform, Option<&Projection>), With<Camera>>,
+    //
+    // Use the camera `GlobalTransform` so cameras with a parent (for instance following a player) are
+    // handled: since this system runs before transform propagation, it is the one of the previous frame.
+    camera_query: Query<(&GlobalTransform, Option<&Projection>), With<Camera>>,
     worlds: Res<Assets<TiledWorldAsset>>,
     maps: Res<Assets<TiledMapAsset>>,
     asset_server: Res<AssetServer>,
@@ -244,7 +240,7 @@ mod tests {
 
     fn streaming_app() -> App {
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()));
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin));
         app.add_plugins((
             crate::asset::cache::plugin,
             crate::asset::map::plugin,
@@ -387,6 +383,51 @@ mod tests {
                 .map(|(id, _)| id)
                 .collect();
             assert_eq!(spawned, expected, "camera scale {scale}");
+        }
+    }
+
+    /// Streaming area is centered on the camera global position: a camera child of another
+    /// entity (for instance following a player) sees the maps around its actual position.
+    #[test]
+    fn streaming_area_follows_camera_global_position() {
+        let mut app = streaming_app();
+        let handle = load_world(&mut app, "tests/chunking/two_maps.world");
+
+        // With a TopLeft anchor, first map (64x64 px) covers x in [0, 64] and y in [-64, 0],
+        // second map covers x in [1000, 1064] and the same y range.
+        let parent = app.world_mut().spawn(Transform::default()).id();
+        app.world_mut().spawn((
+            Camera::default(),
+            Transform::from_xyz(32., -32., 0.),
+            ChildOf(parent),
+        ));
+        let world_entity = app
+            .world_mut()
+            .spawn((
+                TiledWorld(handle),
+                TiledWorldStreaming::new(10., 10.),
+                TilemapAnchor::TopLeft,
+            ))
+            .id();
+
+        for (parent_position, expected) in [
+            // Camera is at (32, -32): it sees the first map
+            (Vec2::ZERO, vec![WorldMapId(0)]),
+            // Camera local position does not change, but its global position is (1032, -32)
+            (Vec2::new(1000., 0.), vec![WorldMapId(1)]),
+        ] {
+            app.world_mut()
+                .get_mut::<Transform>(parent)
+                .unwrap()
+                .translation = parent_position.extend(0.);
+            for _ in 0..3 {
+                app.update();
+            }
+            let spawned: Vec<WorldMapId> = spawned_maps(&mut app, world_entity)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
+            assert_eq!(spawned, expected, "camera parent at {parent_position}");
         }
     }
 
