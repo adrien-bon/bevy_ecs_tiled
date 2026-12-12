@@ -135,7 +135,6 @@ pub(crate) fn tile_size(tile: &tiled::Tile) -> TilemapTileSize {
 /// This offset includes the tileset `tileoffset` and, for isometric maps, compensates for
 /// `bevy_ecs_tilemap` centering tiles images on their grid cell whereas Tiled aligns them
 /// on the cell bottom-left corner.
-#[allow(dead_code)] // Not used when no feature is enabled
 pub(crate) fn tilemap_offset(map_asset: &TiledMapAsset, tileset: &tiled::Tileset) -> Vec2 {
     let mut offset = Vec2::new(tileset.offset_x as f32, -tileset.offset_y as f32);
     if matches!(map_asset.map_type, TilemapType::Isometric(..)) {

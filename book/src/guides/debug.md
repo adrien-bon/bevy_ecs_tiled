@@ -102,10 +102,10 @@ fn main() {
 
 ### Map bounding boxes
 
-The `TiledDebugMapAabbPlugin` draws two rectangles for each map:
+The `TiledDebugMapAabbPlugin` draws two rectangles around the rendered tiles of each map, including tiles images bigger than the grid cells (for instance isometric tiles drawing a building):
 
-- in orange, the AABB of the tiles grid as computed by `bevy_ecs_tilemap` (ie. where tiles are actually rendered);
-- in aqua, the AABB obtained by converting the map corners from Tiled coordinates to world space.
+- in orange, the AABB of the map tilemaps as computed by `bevy_ecs_tilemap` (ie. where tiles are actually rendered);
+- in aqua, the AABB obtained by converting the map corners from Tiled coordinates to world space, enlarged to contain tiles images. World streaming uses this AABB to decide whether a map is visible.
 
 Both rectangles should overlap, whatever the map orientation or `TilemapAnchor`.
 If they do not, there is probably an issue with coordinates conversion: objects and image layers may not be positioned where you expect them.
@@ -135,8 +135,8 @@ fn main() {
 
 The `TiledDebugWorldStreamingPlugin` draws, for each world:
 
-- a rectangle around each map of the world, colors being cycled from a list;
-- if `TiledWorldStreaming` is set, a red rectangle centered on the camera: maps overlapping this area are spawned, the others are despawned.
+- a rectangle around each map of the world, colors being cycled from a list: it is the AABB of the rendered tiles used by world streaming, which follows the world rotation and scale and matches the rectangles of the `TiledDebugMapAabbPlugin`;
+- if `TiledWorldStreaming` is set, a red rectangle centered on the camera, scaled with the camera zoom: maps overlapping this area are spawned, the others are despawned.
 
 It helps tuning the streaming area and checking maps alignment within a world.
 Set `streaming_area_color` to `None` or `maps_colors_list` to an empty list in `TiledDebugWorldStreamingConfig` to hide one or the other.

@@ -1,14 +1,17 @@
 //! Debug plugin for visualizing Tiled maps bounding boxes.
 //!
 //! This module provides a plugin and configuration for drawing the bounding box (AABB)
-//! of each Tiled map using Bevy [`Gizmos`]. The AABB is computed in the map local space,
-//! so the drawn box follows the map [`Transform`] (including rotation and scale). It is useful for debugging map placement, anchoring
-//! and coordinate conversions.
+//! of the rendered tiles of each Tiled map using Bevy [`Gizmos`]. The AABB is computed in the map local space,
+//! so the drawn box follows the map [`Transform`] (including rotation and scale). It is useful for debugging
+//! map placement, anchoring and coordinate conversions.
 //!
-//! When enabled, the plugin draws two rectangles for each map:
-//!   - the AABB of the tiles grid, as computed by `bevy_ecs_tilemap` helpers (ie. where tiles are rendered);
+//! The AABB contains the tiles images, which can be bigger than the map grid cells (for instance isometric
+//! tiles drawing a building). When enabled, the plugin draws two rectangles for each map, computed differently:
+//!   - the AABB of the map tilemaps, as computed by `bevy_ecs_tilemap` helpers (ie. where tiles are rendered);
 //!   - the AABB obtained by converting the map corners from Tiled coordinates using
-//!     [`TiledMapAsset::world_space_from_tiled_position`].
+//!     [`TiledMapAsset::world_space_from_tiled_position`], enlarged to contain tiles images
+//!     (see [`TiledMapAsset::render_aabb`]). This is the AABB used by world streaming to decide whether
+//!     a map should be spawned.
 //!
 //! Both rectangles should overlap: any mismatch hints at an issue in coordinates conversion.
 
@@ -47,11 +50,13 @@ impl Default for TiledDebugMapAabbConfig {
 
 /// Debug [`Plugin`] for visualizing Tiled maps bounding boxes.
 ///
-/// Add this plugin to your app to display, for each [`TiledMap`], two colored rectangles:
+/// Add this plugin to your app to display, for each [`TiledMap`], three colored rectangles:
 /// - the AABB of the map tiles grid as computed by `bevy_ecs_tilemap` (ie. where tiles are rendered),
-/// - the map AABB obtained by converting the map corners from Tiled coordinates to world space.
+/// - the map AABB obtained by converting the map corners from Tiled coordinates to world space,
+/// - the AABB of the map rendered tiles, including tiles images overflowing the grid
+///   (also used by world streaming).
 ///
-/// If both rectangles do not overlap, there is probably an issue with coordinates conversion.
+/// If the first two rectangles do not overlap, there is probably an issue with coordinates conversion.
 ///
 /// Note that for infinite maps, the AABB only covers the chunks containing tiles: objects
 /// located outside of these chunks will lie outside of the AABB.
@@ -108,14 +113,52 @@ fn draw_maps_aabb(
     }
 }
 
-/// Map grid corners, relative to the map entity, as computed by `bevy_ecs_tilemap`.
+/// Rendered tiles corners, relative to the map entity, as computed by `bevy_ecs_tilemap`.
+///
+/// Each tileset used by the map tiles layers is rendered using its own tilemap: compute the AABB
+/// of each of these tilemaps as they are spawned (see `tilemap_bundle()`), then merge them.
 fn tilemap_corners(map_asset: &TiledMapAsset, anchor: &TilemapAnchor) -> [Vec2; 4] {
     let map_type = map_asset.map_type;
     let grid_size = map_asset.grid_size;
-    let tile_size = map_asset.largest_tile_size;
     let map_size = map_asset.tilemap_size;
-    // Only consider the grid footprint: tiles images bigger than the grid would otherwise
-    // enlarge the AABB and prevent comparing it with the one computed from Tiled coordinates.
+    let tilemap_aabb = |tile_size: TilemapTileSize, offset: Vec2| {
+        // Border of the AABB already accounts for tiles bigger than the grid
+        let aabb = chunk_aabb(
+            UVec2::new(map_size.x - 1, map_size.y - 1),
+            &grid_size,
+            &tile_size,
+            &map_type,
+        );
+        let offset = offset + anchor.as_offset(&map_size, &grid_size, &tile_size, &map_type);
+        Rect::from_corners(
+            Vec2::new(aabb.min().x, aabb.min().y) + offset,
+            Vec2::new(aabb.max().x, aabb.max().y) + offset,
+        )
+    };
+    let aabb = map_asset
+        .tiles_tilesets
+        .iter()
+        .filter_map(|id| map_asset.tilesets.get(id))
+        .map(|tileset| {
+            let tileset = &tileset.tileset;
+            tilemap_aabb(
+                TilemapTileSize::new(tileset.tile_width as f32, tileset.tile_height as f32),
+                crate::asset::helpers::tilemap_offset(map_asset, tileset),
+            )
+        })
+        .reduce(|a, b| a.union(b))
+        // Map without any tile: only consider its grid
+        .unwrap_or_else(|| tilemap_grid_aabb(map_asset, anchor));
+    rect_corners(aabb)
+}
+
+/// Map grid AABB, relative to the map entity, as computed by `bevy_ecs_tilemap`.
+///
+/// Only consider the grid footprint, not the tiles images.
+fn tilemap_grid_aabb(map_asset: &TiledMapAsset, anchor: &TilemapAnchor) -> Rect {
+    let map_type = map_asset.map_type;
+    let grid_size = map_asset.grid_size;
+    let map_size = map_asset.tilemap_size;
     let aabb = chunk_aabb(
         UVec2::new(map_size.x - 1, map_size.y - 1),
         &grid_size,
@@ -123,55 +166,31 @@ fn tilemap_corners(map_asset: &TiledMapAsset, anchor: &TilemapAnchor) -> [Vec2; 
         &map_type,
     );
     // Anchor offset still depends on the actual tile size
-    let offset = anchor.as_offset(&map_size, &grid_size, &tile_size, &map_type);
-    let min = Vec2::new(aabb.min().x, aabb.min().y) + offset;
-    let max = Vec2::new(aabb.max().x, aabb.max().y) + offset;
-    [
-        Vec2::new(min.x, min.y),
-        Vec2::new(min.x, max.y),
-        Vec2::new(max.x, max.y),
-        Vec2::new(max.x, min.y),
-    ]
+    let offset = anchor.as_offset(
+        &map_size,
+        &grid_size,
+        &map_asset.largest_tile_size,
+        &map_type,
+    );
+    Rect::from_corners(
+        Vec2::new(aabb.min().x, aabb.min().y) + offset,
+        Vec2::new(aabb.max().x, aabb.max().y) + offset,
+    )
 }
 
-/// Map corners, relative to the map entity, as computed by converting
+/// Rendered tiles corners, relative to the map entity, as computed by converting
 /// Tiled coordinates using [`TiledMapAsset::world_space_from_tiled_position`].
 fn tiled_corners(map_asset: &TiledMapAsset, anchor: &TilemapAnchor) -> [Vec2; 4] {
-    let map_type = map_asset.map_type;
-    let grid_size = map_asset.grid_size;
-    let map_size = map_asset.tilemap_size;
+    rect_corners(map_asset.render_aabb(anchor))
+}
 
-    // Size of a Tiled "unit" along each axis, used to compute top-left chunk origin.
-    // Must be consistent with how `tiled_offset` is computed by the map loader.
-    let (unit, extent) = match map_type {
-        TilemapType::Isometric(_) => (
-            Vec2::splat(grid_size.y),
-            Vec2::new(map_size.x as f32, map_size.y as f32) * grid_size.y,
-        ),
-        TilemapType::Hexagon(HexCoordSystem::ColumnOdd | HexCoordSystem::ColumnEven) => (
-            Vec2::new(grid_size.x * 0.75, grid_size.y),
-            map_asset.rect.size(),
-        ),
-        TilemapType::Hexagon(_) => (
-            Vec2::new(grid_size.x, grid_size.y * 0.75),
-            map_asset.rect.size(),
-        ),
-        TilemapType::Square => (Vec2::new(grid_size.x, grid_size.y), map_asset.rect.size()),
-    };
-
-    // For finite maps, top-left chunk is always (0, 0)
-    let origin = Vec2::new(
-        map_asset.topleft_chunk.0 as f32 * tiled::ChunkData::WIDTH as f32,
-        map_asset.topleft_chunk.1 as f32 * tiled::ChunkData::HEIGHT as f32,
-    ) * unit;
-
+fn rect_corners(aabb: Rect) -> [Vec2; 4] {
     [
-        origin,
-        origin + Vec2::new(extent.x, 0.),
-        origin + extent,
-        origin + Vec2::new(0., extent.y),
+        Vec2::new(aabb.min.x, aabb.min.y),
+        Vec2::new(aabb.min.x, aabb.max.y),
+        Vec2::new(aabb.max.x, aabb.max.y),
+        Vec2::new(aabb.max.x, aabb.min.y),
     ]
-    .map(|corner| map_asset.world_space_from_tiled_position(anchor, corner))
 }
 
 fn draw_aabb(
@@ -215,37 +234,46 @@ mod tests {
         TilemapAnchor::Custom(Vec2::new(0.25, -0.1)),
     ];
 
-    /// Load all maps from the given `assets/maps` sub-directories.
-    fn load_maps(dirs: &[&str]) -> (App, Vec<(String, Handle<TiledMapAsset>)>) {
+    fn maps_app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()));
         app.init_asset::<Image>();
         app.init_asset::<TextureAtlasLayout>();
         app.add_plugins((crate::asset::cache::plugin, crate::asset::map::plugin));
+        app
+    }
 
+    /// Load the map at the given path, relative to the `assets` directory.
+    fn load_map(app: &mut App, path: &str) -> Handle<TiledMapAsset> {
+        let handle: Handle<TiledMapAsset> =
+            app.world().resource::<AssetServer>().load(path.to_owned());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(
+                Instant::now() < deadline,
+                "{path}: map did not load in time"
+            );
+            app.update();
+            match app.world().resource::<AssetServer>().load_state(&handle) {
+                LoadState::Loaded => return handle,
+                LoadState::Failed(error) => panic!("{path}: failed to load: {error}"),
+                _ => std::thread::sleep(Duration::from_millis(1)),
+            }
+        }
+    }
+
+    /// Load all maps from the given `assets` sub-directories.
+    fn load_maps(dirs: &[&str]) -> (App, Vec<(String, Handle<TiledMapAsset>)>) {
+        let mut app = maps_app();
         let mut maps = vec![];
         for dir in dirs {
-            for entry in std::fs::read_dir(format!("assets/maps/{dir}")).unwrap() {
+            for entry in std::fs::read_dir(format!("assets/{dir}")).unwrap() {
                 let path = entry.unwrap().path();
                 if path.extension().is_none_or(|ext| ext != "tmx") {
                     continue;
                 }
-                let path = format!("maps/{dir}/{}", path.file_name().unwrap().to_string_lossy());
-                let handle: Handle<TiledMapAsset> =
-                    app.world().resource::<AssetServer>().load(&path);
-                let deadline = Instant::now() + Duration::from_secs(10);
-                loop {
-                    assert!(
-                        Instant::now() < deadline,
-                        "{path}: map did not load in time"
-                    );
-                    app.update();
-                    match app.world().resource::<AssetServer>().load_state(&handle) {
-                        LoadState::Loaded => break,
-                        LoadState::Failed(error) => panic!("{path}: failed to load: {error}"),
-                        _ => std::thread::sleep(Duration::from_millis(1)),
-                    }
-                }
+                let path = format!("{dir}/{}", path.file_name().unwrap().to_string_lossy());
+                let handle = load_map(&mut app, &path);
                 maps.push((path, handle));
             }
         }
@@ -257,11 +285,36 @@ mod tests {
         Aabb2d::from_point_cloud(Isometry2d::IDENTITY, &corners)
     }
 
-    /// Map AABB computed from Tiled coordinates conversion must match the one
+    /// Map grid AABB computed from Tiled coordinates conversion must match the one
+    /// computed by `bevy_ecs_tilemap`, whatever the map orientation and anchor.
+    #[test]
+    fn tiled_grid_aabb_matches_tilemap_grid_aabb() {
+        let (app, maps) = load_maps(&["maps/orthogonal", "maps/isometric", "maps/hexagonal"]);
+        let assets = app.world().resource::<Assets<TiledMapAsset>>();
+        for (path, handle) in maps {
+            let map_asset = assets.get(&handle).unwrap();
+            for anchor in ANCHORS {
+                let tilemap = tilemap_grid_aabb(map_asset, &anchor);
+                let tiled = map_asset.local_aabb(&anchor);
+                assert!(
+                    tilemap.min.abs_diff_eq(tiled.min, 0.01)
+                        && tilemap.max.abs_diff_eq(tiled.max, 0.01),
+                    "{path} ({anchor:?}): tilemap grid AABB {tilemap:?} != tiled grid AABB {tiled:?}"
+                );
+            }
+        }
+    }
+
+    /// Rendered tiles AABB computed from Tiled coordinates conversion must match the one
     /// computed by `bevy_ecs_tilemap`, whatever the map orientation and anchor.
     #[test]
     fn tiled_aabb_matches_tilemap_aabb() {
-        let (app, maps) = load_maps(&["orthogonal", "isometric", "hexagonal"]);
+        let (app, maps) = load_maps(&[
+            "maps/orthogonal",
+            "maps/isometric",
+            "maps/hexagonal",
+            "worlds/isometric",
+        ]);
         let assets = app.world().resource::<Assets<TiledMapAsset>>();
         for (path, handle) in maps {
             let map_asset = assets.get(&handle).unwrap();
@@ -283,7 +336,7 @@ mod tests {
     /// Expected position is computed from `bevy_ecs_tilemap` tiles positions.
     #[test]
     fn isometric_screen_origin() {
-        let (app, maps) = load_maps(&["isometric"]);
+        let (app, maps) = load_maps(&["maps/isometric"]);
         let assets = app.world().resource::<Assets<TiledMapAsset>>();
         for (path, handle) in maps {
             let map_asset = assets.get(&handle).unwrap();
@@ -315,6 +368,128 @@ mod tests {
                 assert!(
                     origin.abs_diff_eq(expected, 0.01),
                     "{path} ({anchor:?}): screen origin {origin:?} != expected {expected:?}"
+                );
+            }
+        }
+    }
+
+    /// Tiles layers of a map, including the ones nested in group layers.
+    fn tiles_layers<'a>(
+        layers: impl Iterator<Item = tiled::Layer<'a>>,
+        out: &mut Vec<tiled::TileLayer<'a>>,
+    ) {
+        for layer in layers {
+            match layer.layer_type() {
+                tiled::LayerType::Tiles(tiles_layer) => out.push(tiles_layer),
+                tiled::LayerType::Group(group) => tiles_layers(group.layers(), out),
+                _ => {}
+            }
+        }
+    }
+
+    /// Rendered tiles AABB must contain the map grid AABB and the image of each tile,
+    /// as positioned when rendering the map.
+    #[test]
+    fn render_aabb_contains_tiles_images() {
+        let (app, maps) = load_maps(&[
+            "maps/orthogonal",
+            "maps/isometric",
+            "maps/hexagonal",
+            "worlds/isometric",
+        ]);
+        let assets = app.world().resource::<Assets<TiledMapAsset>>();
+        let mut errors = vec![];
+        for (path, handle) in maps {
+            let map_asset = assets.get(&handle).unwrap();
+            let mut layers = vec![];
+            tiles_layers(map_asset.map.layers(), &mut layers);
+            for anchor in ANCHORS {
+                let render = map_asset.render_aabb(&anchor);
+                let grid = map_asset.local_aabb(&anchor);
+                if !render.contains(grid.min) || !render.contains(grid.max) {
+                    errors.push(format!(
+                        "{path} ({anchor:?}): render AABB {render:?} does not contain grid AABB {grid:?}"
+                    ));
+                }
+                for layer in &layers {
+                    map_asset.for_each_tile(layer, |layer_tile, _, tile_pos, _| {
+                        let tileset = layer_tile.get_tileset();
+                        // Same tile size and anchor as the tilemap rendering this tile
+                        let tile_size =
+                            TilemapTileSize::new(tileset.tile_width as f32, tileset.tile_height as f32);
+                        let center = tile_pos.center_in_world(
+                            &map_asset.tilemap_size,
+                            &map_asset.grid_size,
+                            &tile_size,
+                            &map_asset.map_type,
+                            &anchor,
+                        ) + crate::asset::helpers::tilemap_offset(map_asset, tileset);
+                        let half_size = Vec2::new(tile_size.x, tile_size.y) / 2.;
+                        let image = Rect::from_corners(center - half_size, center + half_size);
+                        if !render.inflate(0.01).contains(image.min)
+                            || !render.inflate(0.01).contains(image.max)
+                        {
+                            errors.push(format!(
+                                "{path} ({anchor:?}): render AABB {render:?} does not contain tile {tile_pos:?} image {image:?}"
+                            ));
+                        }
+                    });
+                }
+            }
+        }
+        // Only report a few errors
+        errors.truncate(20);
+        assert!(errors.is_empty(), "\n{}", errors.join("\n"));
+    }
+
+    /// Only the tilesets used by tiles layers are taken into account: a tileset only used by objects,
+    /// with images much bigger than the grid, does not change the rendered tiles AABB.
+    #[test]
+    fn render_aabb_ignores_objects_tilesets() {
+        let mut app = maps_app();
+        let handle = load_map(&mut app, "tests/loader/objects_only_tileset.tmx");
+        let map_asset = app
+            .world()
+            .resource::<Assets<TiledMapAsset>>()
+            .get(&handle)
+            .unwrap();
+        assert_eq!(map_asset.tilesets.len(), 2);
+        assert_eq!(
+            map_asset.tiles_tilesets.iter().copied().collect::<Vec<_>>(),
+            vec![TilesetId(0)]
+        );
+        for anchor in ANCHORS {
+            let render = map_asset.render_aabb(&anchor);
+            let grid = map_asset.local_aabb(&anchor);
+            assert!(
+                render.min.abs_diff_eq(grid.min, 0.01) && render.max.abs_diff_eq(grid.max, 0.01),
+                "({anchor:?}): render AABB {render:?} != grid AABB {grid:?}"
+            );
+            let tilemap = aabb(tilemap_corners(map_asset, &anchor));
+            assert!(
+                tilemap.min.abs_diff_eq(grid.min, 0.01) && tilemap.max.abs_diff_eq(grid.max, 0.01),
+                "({anchor:?}): tilemap AABB {tilemap:?} != grid AABB {grid:?}"
+            );
+        }
+    }
+
+    /// Isometric tiles drawing buildings (256x352 px) overflow their grid cell (232x110 px):
+    /// the image keeps the cell bottom-left corner, so it overflows on the right and on the top.
+    #[test]
+    fn render_aabb_isometric_overflow() {
+        let (app, maps) = load_maps(&["worlds/isometric"]);
+        let assets = app.world().resource::<Assets<TiledMapAsset>>();
+        for (path, handle) in maps {
+            let map_asset = assets.get(&handle).unwrap();
+            for anchor in ANCHORS {
+                let render = map_asset.render_aabb(&anchor);
+                let grid = map_asset.local_aabb(&anchor);
+                assert!(
+                    render.min.abs_diff_eq(grid.min, 0.01)
+                        && render
+                            .max
+                            .abs_diff_eq(grid.max + Vec2::new(24., 242.), 0.01),
+                    "{path} ({anchor:?}): render AABB {render:?}, grid AABB {grid:?}"
                 );
             }
         }

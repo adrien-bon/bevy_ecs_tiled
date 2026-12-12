@@ -15,7 +15,7 @@ use crate::{
 };
 use bevy::{
     asset::{AssetLoader, LoadContext, io::Reader},
-    platform::collections::HashMap,
+    platform::collections::{HashMap, HashSet},
     prelude::*,
 };
 
@@ -61,6 +61,7 @@ pub enum TiledMapLoaderError {
 fn process_layers<'a>(
     layers: impl Iterator<Item = tiled::Layer<'a>>,
     largest_tile_size: &mut TilemapTileSize,
+    tiles_tilesets: &mut HashSet<TilesetId>,
     tilesets: &mut HashMap<TilesetId, TiledMapTileset>,
     tilesets_id_by_label: &mut HashMap<String, TilesetId>,
     load_context: &mut LoadContext,
@@ -73,9 +74,11 @@ fn process_layers<'a>(
                     tiled::TileLayer::Finite(tiles_finite_layer) => {
                         for x in 0..tiles_finite_layer.width() as i32 {
                             for y in 0..tiles_finite_layer.height() as i32 {
-                                let Some(tile) =
-                                    tiles_finite_layer.get_tile(x, y).and_then(|t| t.get_tile())
-                                else {
+                                let Some(layer_tile) = tiles_finite_layer.get_tile(x, y) else {
+                                    continue;
+                                };
+                                tiles_tilesets.insert(TilesetId(layer_tile.tileset_index() as u32));
+                                let Some(tile) = layer_tile.get_tile() else {
                                     continue;
                                 };
                                 let tile_size_val = crate::asset::helpers::tile_size(&tile);
@@ -90,9 +93,12 @@ fn process_layers<'a>(
                         for (_, chunk) in tiles_infinite_layer.chunks() {
                             for x in 0..tiled::ChunkData::WIDTH as i32 {
                                 for y in 0..tiled::ChunkData::HEIGHT as i32 {
-                                    let Some(tile) =
-                                        chunk.get_tile(x, y).and_then(|t| t.get_tile())
-                                    else {
+                                    let Some(layer_tile) = chunk.get_tile(x, y) else {
+                                        continue;
+                                    };
+                                    tiles_tilesets
+                                        .insert(TilesetId(layer_tile.tileset_index() as u32));
+                                    let Some(tile) = layer_tile.get_tile() else {
                                         continue;
                                     };
                                     let tile_size_val = crate::asset::helpers::tile_size(&tile);
@@ -142,6 +148,7 @@ fn process_layers<'a>(
                 process_layers(
                     group_layer.layers(),
                     largest_tile_size,
+                    tiles_tilesets,
                     tilesets,
                     tilesets_id_by_label,
                     load_context,
@@ -211,9 +218,11 @@ impl AssetLoader for TiledMapLoader {
             TilemapTileSize::new(map.tile_width as f32, map.tile_height as f32);
 
         // Start processing from root layers
+        let mut tiles_tilesets = HashSet::default();
         process_layers(
             map.layers(),
             &mut largest_tile_size,
+            &mut tiles_tilesets,
             &mut tilesets,
             &mut tilesets_id_by_label,
             load_context,
@@ -356,6 +365,7 @@ impl AssetLoader for TiledMapLoader {
             bottomright_chunk: bottomright,
             tilesets,
             tilesets_id_by_label,
+            tiles_tilesets,
             #[cfg(feature = "render")]
             images,
             #[cfg(feature = "user_properties")]

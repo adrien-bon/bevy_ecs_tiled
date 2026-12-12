@@ -8,7 +8,7 @@ use crate::prelude::*;
 use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
-    shape::{Aabb2d, IntersectsVolume},
+    shape::Aabb2d,
 };
 
 /// [`Component`] holding Tiled world streaming configuration.
@@ -115,9 +115,9 @@ fn handle_world_streaming(
                 })
                 .collect();
             // Check which map is visible by testing them against each camera (if there are multiple)
-            // If map aabb overlaps with the camera_view, it is visible
-            tiled_world.for_each_map(world_transform, anchor, |idx, aabb| {
-                if cameras.iter().any(|c| aabb.intersects(c)) {
+            // If map bounding box overlaps with the camera view, it is visible
+            tiled_world.for_each_map(&maps, world_transform, anchor, |idx, corners| {
+                if cameras.iter().any(|c| rect_intersects_aabb(&corners, c)) {
                     visible_maps.insert(idx);
                 }
             });
@@ -152,21 +152,16 @@ fn handle_world_streaming(
         }
 
         // Spawn maps
-        let offset = tiled_world.offset(anchor);
         for idx in to_spawn {
-            let Some((rect, handle)) = tiled_world.maps.get(idx.0 as usize) else {
+            let Some((_, handle)) = tiled_world.maps.get(idx.0 as usize) else {
+                continue;
+            };
+            let Some(translation) = tiled_world.map_translation(idx, maps.get(handle), anchor)
+            else {
                 continue;
             };
             // Force map anchor to TopLeft: everything is handled at world level.
-            // Depending on the map orientation and its tiles size, `TilemapAnchor::TopLeft`
-            // does not always put the top-left corner of the map, as Tiled sees it, at the
-            // map origin (for instance, isometric maps with tiles larger than the grid):
-            // compensate so the map exactly covers the rect defined in the `.world` file.
             let anchor = TilemapAnchor::TopLeft;
-            let map_origin = maps
-                .get(handle)
-                .map(|map_asset| map_asset.screen_origin(&anchor))
-                .unwrap_or_default();
             let map_entity = commands
                 .spawn((
                     ChildOf(world_entity),
@@ -175,9 +170,7 @@ fn handle_world_streaming(
                         map_id: idx,
                     },
                     TiledMap(handle.clone()),
-                    Transform::from_translation(
-                        (offset + Vec2::new(rect.min.x, rect.max.y) - map_origin).extend(0.0),
-                    ),
+                    Transform::from_translation(translation.extend(0.0)),
                     anchor,
                     super::inherited_settings(inherited_settings),
                 ))
@@ -188,6 +181,37 @@ fn handle_world_streaming(
             );
         }
     }
+}
+
+/// Whether a (possibly rotated) rectangle, given by its 4 corners in order, intersects an [`Aabb2d`].
+///
+/// Uses the separating axis theorem: both shapes are convex, so they do not intersect if and only if
+/// their projections do not overlap on one of the axes given by their edges normals.
+fn rect_intersects_aabb(corners: &[Vec2; 4], aabb: &Aabb2d) -> bool {
+    let aabb_corners = [
+        Vec2::new(aabb.min.x, aabb.min.y),
+        Vec2::new(aabb.min.x, aabb.max.y),
+        Vec2::new(aabb.max.x, aabb.max.y),
+        Vec2::new(aabb.max.x, aabb.min.y),
+    ];
+    let project = |points: &[Vec2; 4], axis: Vec2| {
+        points.iter().fold((f32::MAX, f32::MIN), |(min, max), p| {
+            let d = p.dot(axis);
+            (min.min(d), max.max(d))
+        })
+    };
+    [
+        Vec2::X,
+        Vec2::Y,
+        (corners[1] - corners[0]).perp(),
+        (corners[2] - corners[1]).perp(),
+    ]
+    .into_iter()
+    .all(|axis| {
+        let (min_a, max_a) = project(corners, axis);
+        let (min_b, max_b) = project(&aabb_corners, axis);
+        min_a <= max_b && min_b <= max_a
+    })
 }
 
 #[cfg(test)]
@@ -243,5 +267,89 @@ mod tests {
             vec![WorldMapId(0)]
         );
         assert_ne!(Some(maps[0].1), first_map);
+    }
+
+    /// Maps are spawned according to their actual boundaries, which follow the world rotation:
+    /// a camera located in the axis-aligned bounding box of a rotated map, but outside the map itself,
+    /// does not see this map.
+    #[test]
+    fn rotated_world_uses_map_boundaries() {
+        let mut app = streaming_app();
+        let handle = load_world(&mut app, "tests/chunking/two_maps.world");
+
+        // With a TopLeft anchor, first map (64x64 px) covers x in [0, 64] and y in [-64, 0].
+        // Once rotated by 45 degrees around the world origin, it becomes a diamond whose corners
+        // are (0, 0), (45.25, 45.25), (90.5, 0) and (45.25, -45.25).
+        let transform = Transform::from_rotation(Quat::from_rotation_z(45f32.to_radians()));
+        let camera = app
+            .world_mut()
+            .spawn((Camera::default(), Transform::default()))
+            .id();
+        let world_entity = app
+            .world_mut()
+            .spawn((
+                TiledWorld(handle),
+                TiledWorldStreaming::new(1., 1.),
+                TilemapAnchor::TopLeft,
+                transform,
+                GlobalTransform::from(transform),
+            ))
+            .id();
+
+        for (position, expected) in [
+            // Inside the diamond
+            (Vec2::new(45., 0.), vec![WorldMapId(0)]),
+            // Inside the axis-aligned bounding box of the diamond, but outside the diamond
+            (Vec2::new(10., 35.), vec![]),
+            (Vec2::new(80., -35.), vec![]),
+        ] {
+            app.world_mut()
+                .get_mut::<Transform>(camera)
+                .unwrap()
+                .translation = position.extend(0.);
+            for _ in 0..3 {
+                app.update();
+            }
+            let spawned: Vec<WorldMapId> = spawned_maps(&mut app, world_entity)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
+            assert_eq!(spawned, expected, "camera at {position}");
+        }
+    }
+
+    #[test]
+    fn rect_aabb_intersection() {
+        let aabb = |center: Vec2| Aabb2d::new(center, Vec2::splat(1.));
+        let square = [
+            Vec2::new(0., 0.),
+            Vec2::new(0., 10.),
+            Vec2::new(10., 10.),
+            Vec2::new(10., 0.),
+        ];
+        // Axis-aligned rectangle
+        assert!(rect_intersects_aabb(&square, &aabb(Vec2::new(5., 5.))));
+        assert!(rect_intersects_aabb(&square, &aabb(Vec2::new(10.5, 5.))));
+        assert!(!rect_intersects_aabb(&square, &aabb(Vec2::new(12., 5.))));
+        // Rectangle containing the AABB and AABB containing the rectangle
+        assert!(rect_intersects_aabb(&square, &aabb(Vec2::new(2., 2.))));
+        assert!(rect_intersects_aabb(
+            &square,
+            &Aabb2d::new(Vec2::splat(5.), Vec2::splat(100.))
+        ));
+
+        // Same square rotated by 45 degrees around its center
+        let rotation = Rot2::degrees(45.);
+        let center = Vec2::splat(5.);
+        let diamond = square.map(|p| center + rotation * (p - center));
+        assert!(rect_intersects_aabb(&diamond, &aabb(center)));
+        // Tip of the diamond
+        assert!(rect_intersects_aabb(
+            &diamond,
+            &aabb(Vec2::new(5. + 50f32.sqrt() + 0.5, 5.))
+        ));
+        // In the diamond AABB corner, but outside the diamond
+        assert!(!rect_intersects_aabb(&diamond, &aabb(Vec2::new(11., 11.))));
+        assert!(!rect_intersects_aabb(&diamond, &aabb(Vec2::new(-1., -1.))));
     }
 }

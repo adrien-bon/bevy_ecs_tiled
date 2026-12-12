@@ -5,8 +5,14 @@ mod loader;
 pub use loader::TiledMapLoaderError;
 pub(crate) use loader::tileset_label;
 
-use crate::{asset::helpers::iso_projection, prelude::*};
-use bevy::{platform::collections::HashMap, prelude::*};
+use crate::{
+    asset::helpers::{iso_projection, tilemap_offset},
+    prelude::*,
+};
+use bevy::{
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+};
 use std::{fmt, sync::Arc};
 
 #[derive(Debug)]
@@ -74,6 +80,10 @@ pub struct TiledMapAsset {
     /// Key is a unique label to identify the Tiled tileset within the map.
     /// See [`tileset_label`] function.
     pub(crate) tilesets_id_by_label: HashMap<String, TilesetId>,
+    /// Tilesets used by the tiles of the map tiles layers
+    ///
+    /// Each of them is rendered using its own tilemap.
+    pub(crate) tiles_tilesets: HashSet<TilesetId>,
     /// Map of the images used in the map
     ///
     /// Key is the [`LayerId`] of the image layer using this image
@@ -134,6 +144,88 @@ impl TiledMapAsset {
                 _ => Vec2::ZERO,
             },
         )
+    }
+
+    /// Bounding box of the map, relative to the map entity (ie. in map local space).
+    ///
+    /// It is computed by converting the map corners from Tiled coordinates using
+    /// [`TiledMapAsset::world_space_from_tiled_position`] and only covers the map grid:
+    /// tiles images bigger than the grid and objects located outside the map are not taken into account.
+    /// For infinite maps, it only covers the chunks containing tiles.
+    ///
+    /// Apply the map [`GlobalTransform`] to the corners of this [`Rect`] to get the map boundaries in world space.
+    pub fn local_aabb(&self, anchor: &TilemapAnchor) -> Rect {
+        let map_type = self.map_type;
+        let grid_size = self.grid_size;
+        let map_size = self.tilemap_size;
+
+        // Size of a Tiled "unit" along each axis, used to compute top-left chunk origin.
+        // Must be consistent with how `tiled_offset` is computed by the map loader.
+        let (unit, extent) = match map_type {
+            TilemapType::Isometric(_) => (
+                Vec2::splat(grid_size.y),
+                Vec2::new(map_size.x as f32, map_size.y as f32) * grid_size.y,
+            ),
+            TilemapType::Hexagon(HexCoordSystem::ColumnOdd | HexCoordSystem::ColumnEven) => {
+                (Vec2::new(grid_size.x * 0.75, grid_size.y), self.rect.size())
+            }
+            TilemapType::Hexagon(_) => {
+                (Vec2::new(grid_size.x, grid_size.y * 0.75), self.rect.size())
+            }
+            TilemapType::Square => (Vec2::new(grid_size.x, grid_size.y), self.rect.size()),
+        };
+
+        // For finite maps, top-left chunk is always (0, 0)
+        let origin = Vec2::new(
+            self.topleft_chunk.0 as f32 * tiled::ChunkData::WIDTH as f32,
+            self.topleft_chunk.1 as f32 * tiled::ChunkData::HEIGHT as f32,
+        ) * unit;
+
+        [
+            origin + Vec2::new(extent.x, 0.),
+            origin + extent,
+            origin + Vec2::new(0., extent.y),
+        ]
+        .into_iter()
+        .fold(
+            Rect::from_center_size(
+                self.world_space_from_tiled_position(anchor, origin),
+                Vec2::ZERO,
+            ),
+            |rect, corner| rect.union_point(self.world_space_from_tiled_position(anchor, corner)),
+        )
+    }
+
+    /// Bounding box of what is rendered for the map tiles, relative to the map entity (ie. in map local space).
+    ///
+    /// Tiles images can be bigger than the map grid cells (for instance isometric tiles drawing a building):
+    /// they then overflow the map grid. This bounding box is [`TiledMapAsset::local_aabb`] enlarged to contain
+    /// these images, taking into account tilesets `tileoffset`. Only the tilesets used by tiles layers are
+    /// considered: objects, image layers and layers offsets are not taken into account.
+    ///
+    /// It is used by world streaming to decide whether a map is visible, and drawn by
+    /// `TiledDebugMapAabbPlugin` (`debug` feature).
+    pub fn render_aabb(&self, anchor: &TilemapAnchor) -> Rect {
+        // Tiled cell size: tiles images are positioned relative to the cell center
+        let cell_half_size =
+            Vec2::new(self.map.tile_width as f32, self.map.tile_height as f32) / 2.;
+        // Overflow of tiles images outside of their cell, on each side
+        let (mut min_overflow, mut max_overflow) = (Vec2::ZERO, Vec2::ZERO);
+        for tileset in self
+            .tiles_tilesets
+            .iter()
+            .filter_map(|id| self.tilesets.get(id))
+        {
+            let tileset = &tileset.tileset;
+            // Must be consistent with how tilemaps are rendered (see `tilemap_offset()`):
+            // tiles images are centered on their cell center, then offset.
+            let center = tilemap_offset(self, tileset);
+            let half_size = Vec2::new(tileset.tile_width as f32, tileset.tile_height as f32) / 2.;
+            min_overflow = min_overflow.max(half_size - center - cell_half_size);
+            max_overflow = max_overflow.max(center + half_size - cell_half_size);
+        }
+        let aabb = self.local_aabb(anchor);
+        Rect::from_corners(aabb.min - min_overflow, aabb.max + max_overflow)
     }
 
     /// Raw conversion between a Tiled position and Bevy world space
@@ -431,6 +523,7 @@ impl fmt::Debug for TiledMapAsset {
             .field("tiled_offset", &self.tiled_offset)
             .field("topleft_chunk", &self.topleft_chunk)
             .field("bottomright_chunk", &self.bottomright_chunk)
+            .field("tiles_tilesets", &self.tiles_tilesets)
             .finish_non_exhaustive()
     }
 }

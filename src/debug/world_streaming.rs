@@ -1,31 +1,32 @@
 //! Debug plugin for world streaming in `bevy_ecs_tiled`.
 //!
-//! This module provides a plugin and configuration for visualizing world render chunks and map boundaries
-//! using Bevy [`Gizmos`]. It is useful for debugging how your Tiled worlds are chunked and rendered, and for
-//! verifying the alignment and boundaries of maps within a world.
+//! This module provides a plugin and configuration for visualizing world streaming areas and map boundaries
+//! using Bevy [`Gizmos`]. It is useful for tuning world streaming and for verifying the alignment and
+//! boundaries of maps within a world.
 //!
-//! When enabled, the plugin draws a colored `rect_2d` gizmo for each world render chunk (centered on the camera)
-//! and for each map boundary.
+//! When enabled, the plugin draws a rectangle for the streaming area around each camera (scaled with the camera zoom)
+//! and for each map boundary. Map boundaries are the ones used by world streaming: they include tiles images
+//! overflowing the map grid, follow the world rotation and scale, and match the rendered tiles AABB drawn by
+//! [`TiledDebugMapAabbPlugin`](super::map_aabb::TiledDebugMapAabbPlugin) (see [`TiledMapAsset::render_aabb`]).
 
 use super::tiled_debug_gizmos_enabled;
 use crate::prelude::*;
 use bevy::{
     color::palettes::css::{BLUE, FUCHSIA, GREEN, LIME, RED, WHITE, YELLOW},
     prelude::*,
-    shape::BoundingVolume,
 };
 
 /// Configuration for the [`TiledDebugWorldStreamingPlugin`].
 ///
-/// Allows customization of the appearance of the `rect_2d` [`Gizmos`] for world render chunks and map boundaries.
+/// Allows customization of the appearance of the [`Gizmos`] for streaming areas and map boundaries.
 #[derive(Resource, Reflect, Clone, Debug)]
 #[reflect(Resource, Debug)]
 pub struct TiledDebugWorldStreamingConfig {
-    /// [`Color`] of the `rect_2d` [`Gizmos`] for the world rendering chunk.
+    /// [`Color`] of the [`Gizmos`] for the streaming area around each camera.
     ///
-    /// If [`None`], the world rendering chunk will not be displayed.
+    /// If [`None`], the streaming area will not be displayed.
     pub streaming_area_color: Option<Color>,
-    /// List of [`Color`]s for the `rect_2d` [`Gizmos`] representing map boundaries.
+    /// List of [`Color`]s for the [`Gizmos`] representing map boundaries.
     ///
     /// The plugin cycles through this list for each map, so adjacent maps can be visually distinguished.
     /// If the list is empty, no map boundaries will be displayed.
@@ -50,7 +51,7 @@ impl Default for TiledDebugWorldStreamingConfig {
 
 /// Debug [`Plugin`] for visualizing world streaming area and map boundaries in Tiled worlds.
 ///
-/// Add this plugin to your app to display colored rectangles for each world render chunk (centered on the camera)
+/// Add this plugin to your app to display colored rectangles for the streaming area around each camera
 /// and for each map boundary. This is helpful for debugging streaming parameters and map alignment in your Tiled worlds.
 ///
 /// # Example
@@ -102,6 +103,7 @@ fn draw_camera_rect(
 fn draw_maps_rect(
     world_query: Query<(&TiledWorld, &GlobalTransform, &TilemapAnchor)>,
     world_assets: Res<Assets<TiledWorldAsset>>,
+    map_assets: Res<Assets<TiledMapAsset>>,
     config: Res<TiledDebugWorldStreamingConfig>,
     mut gizmos: Gizmos<TiledDebugGizmos>,
 ) {
@@ -110,10 +112,10 @@ fn draw_maps_rect(
     }
     for (world_handle, world_transform, anchor) in world_query.iter() {
         if let Some(tiled_world) = world_assets.get(world_handle.0.id()) {
-            tiled_world.for_each_map(world_transform, anchor, |idx, aabb| {
-                gizmos.rect_2d(
-                    Isometry2d::from_translation(aabb.center()),
-                    aabb.half_size() * 2.,
+            tiled_world.for_each_map(&map_assets, world_transform, anchor, |idx, corners| {
+                let [a, b, c, d] = corners;
+                gizmos.linestrip_2d(
+                    [a, b, c, d, a],
                     config.maps_colors_list[idx.0 as usize % config.maps_colors_list.len()],
                 );
             });

@@ -5,7 +5,7 @@ mod loader;
 pub use loader::TiledWorldLoaderError;
 
 use crate::prelude::*;
-use bevy::{prelude::*, shape::Aabb2d};
+use bevy::prelude::*;
 use std::fmt;
 
 /// Tiled world `Asset`.
@@ -24,7 +24,8 @@ pub struct TiledWorldAsset {
     ///
     /// Contains both the [`TiledMapAsset`] handle and its associated [`Rect`] boundary
     /// as defined by the `.world` file.
-    /// Note that the actual map boundaries are not taken into account for world streaming.
+    /// World streaming uses the actual map boundaries, including tiles images
+    /// (see [`TiledMapAsset::render_aabb`]), once the map asset is loaded.
     pub maps: Vec<(Rect, Handle<TiledMapAsset>)>,
 }
 
@@ -51,38 +52,62 @@ impl TiledWorldAsset {
         }
     }
 
-    /// Iterate over all maps from this world
+    /// Translation of the given map entity, relative to the world entity.
+    ///
+    /// Maps are always spawned with [`TilemapAnchor::TopLeft`] and placed so they exactly
+    /// cover the [`Rect`] defined in the `.world` file.
+    pub(crate) fn map_translation(
+        &self,
+        idx: WorldMapId,
+        map_asset: Option<&TiledMapAsset>,
+        anchor: &TilemapAnchor,
+    ) -> Option<Vec2> {
+        let (rect, _) = self.maps.get(idx.0 as usize)?;
+        // Depending on the map orientation and its tiles size, `TilemapAnchor::TopLeft`
+        // does not always put the top-left corner of the map, as Tiled sees it, at the
+        // map origin (for instance, isometric maps with tiles larger than the grid):
+        // compensate so the map exactly covers the rect defined in the `.world` file.
+        let map_origin = map_asset
+            .map(|map_asset| map_asset.screen_origin(&TilemapAnchor::TopLeft))
+            .unwrap_or_default();
+        Some(self.offset(anchor) + Vec2::new(rect.min.x, rect.max.y) - map_origin)
+    }
+
+    /// Iterate over all maps from this world, giving the corners of their bounding box in world space.
+    ///
+    /// The bounding box of each map is the one given by [`TiledMapAsset::render_aabb`], computed in map
+    /// local space, then transformed using the world [`GlobalTransform`]: corners are not axis-aligned
+    /// if the world is rotated.
+    /// If the map asset is not loaded, fall back to the map [`Rect`] defined in the `.world` file.
     pub(crate) fn for_each_map<F>(
         &self,
+        map_assets: &Assets<TiledMapAsset>,
         world_transform: &GlobalTransform,
         anchor: &TilemapAnchor,
         mut f: F,
     ) where
-        F: FnMut(WorldMapId, Aabb2d),
+        F: FnMut(WorldMapId, [Vec2; 4]),
     {
         let offset = self.offset(anchor);
-        let offset = offset.extend(0.0);
-        let (_, r, t) = world_transform
-            .mul_transform(Transform::from_translation(offset))
-            .to_scale_rotation_translation();
-        let (axis, mut angle) = r.to_axis_angle();
-        if axis.z < 0. {
-            angle = -angle;
-        }
-        let world_isometry = Isometry2d::new(Vec2::new(t.x, t.y), Rot2::radians(angle));
-        for (idx, (rect, _)) in self.maps.iter().enumerate() {
+        for (idx, (rect, handle)) in self.maps.iter().enumerate() {
             let idx = WorldMapId(idx as u32);
+            let map_asset = map_assets.get(handle);
+            let aabb = match (map_asset, self.map_translation(idx, map_asset, anchor)) {
+                (Some(map_asset), Some(translation)) => {
+                    let aabb = map_asset.render_aabb(&TilemapAnchor::TopLeft);
+                    Rect::from_corners(aabb.min + translation, aabb.max + translation)
+                }
+                _ => Rect::from_corners(rect.min + offset, rect.max + offset),
+            };
             f(
                 idx,
-                Aabb2d::from_point_cloud(
-                    Isometry2d::IDENTITY,
-                    &[
-                        world_isometry.transform_point(Vec2::new(rect.min.x, rect.min.y)),
-                        world_isometry.transform_point(Vec2::new(rect.min.x, rect.max.y)),
-                        world_isometry.transform_point(Vec2::new(rect.max.x, rect.max.y)),
-                        world_isometry.transform_point(Vec2::new(rect.max.x, rect.min.y)),
-                    ],
-                ),
+                [
+                    Vec2::new(aabb.min.x, aabb.min.y),
+                    Vec2::new(aabb.min.x, aabb.max.y),
+                    Vec2::new(aabb.max.x, aabb.max.y),
+                    Vec2::new(aabb.max.x, aabb.min.y),
+                ]
+                .map(|p| world_transform.transform_point(p.extend(0.)).truncate()),
             );
         }
     }
