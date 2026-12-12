@@ -40,13 +40,21 @@ This plugin aims to provide a simple and ergonomic workflow for integrating Tile
 
 ## Showcases
 
-**Update your Bevy components directly from Tiled editor:**
+**Load orthogonal, isometric and hexagonal maps:**
 
-![screenshot](./res/showcase_properties.gif)
+![Orthogonal, isometric and hexagonal maps](./res/showcase_orientations.gif)
 
-**Use several maps to build a huge world:**
+**Define physics colliders and game logic directly in Tiled:**
 
-![screenshot](./res/showcase_world_streaming.gif)
+![A small platformer whose colliders, props, enemies and triggers come from Tiled](./res/showcase_physics.gif)
+
+**Use several maps to build a huge world, streamed around the camera:**
+
+![A Tiled world whose maps are loaded and unloaded around the camera](./res/showcase_world_streaming.gif)
+
+**Edit your maps and Bevy components in Tiled, see them hot-reloaded in your game:**
+
+![Tiled editor next to a Bevy game which reloads the map and its custom properties each time it is saved](./res/showcase_hot_reload.gif)
 
 ---
 

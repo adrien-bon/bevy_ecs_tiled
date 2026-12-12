@@ -1,0 +1,17 @@
+# Showcase: stream the maps of a Tiled world around the camera.
+# example: world_streaming
+# args: worlds/isometric.world
+# gif: 20 640 50
+0.0 window 800 450
+0.0 hide_ui
+0.0 camera 0 0 5.6
+# Shrink the streaming area (half size: 200 -> 40 screen pixels, 8 pixels per frame)
+0.1 press Minus
+0.75 release Minus
+0.5 caption Stream the maps of a Tiled world around the camera
+1.0 record
+1.5 camera 0 0 5.6
+3.5 camera -1100 250 4.0
+6.0 camera 1100 -250 4.0
+8.0 camera 0 0 5.6
+8.5 end

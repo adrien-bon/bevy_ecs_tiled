@@ -1,0 +1,14 @@
+# Showcase (part of the 'orientations' GIF): Orthogonal maps
+# example: map_basic
+# args: demo_topdown/outdoor.tmx
+# gif: 20 640 60
+0.0 window 800 450
+0.0 hide_ui
+0.1 press F2
+0.2 release F2
+0.0 camera 0 0 2.2
+1.0 record
+0.3 caption Orthogonal maps
+1.0 camera 0 0 2.2
+3.5 camera 0 0 2.0
+3.5 end

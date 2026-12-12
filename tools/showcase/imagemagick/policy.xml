@@ -1,0 +1,11 @@
+<!--
+  ImageMagick resource limits for the showcase tools (use with MAGICK_CONFIGURE_PATH).
+  Decoding a full-HD screen recording GIF needs more than the default system policy
+  of some distributions allows (e.g. 1 GiB of disk cache on Debian).
+-->
+<policymap>
+  <policy domain="resource" name="memory" value="2GiB"/>
+  <policy domain="resource" name="map" value="4GiB"/>
+  <policy domain="resource" name="area" value="2GP"/>
+  <policy domain="resource" name="disk" value="8GiB"/>
+</policymap>

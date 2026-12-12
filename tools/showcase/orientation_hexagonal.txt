@@ -1,0 +1,14 @@
+# Showcase (part of the 'orientations' GIF): Hexagonal maps
+# example: map_basic
+# args: maps/hexagonal/infinite_flat_top_odd.tmx
+# gif: 20 640 60
+0.0 window 800 450
+0.0 hide_ui
+0.1 press F2
+0.2 release F2
+0.0 camera 0 0 2.2
+1.0 record
+0.3 caption Hexagonal maps
+1.0 camera 0 0 2.2
+3.5 camera 0 0 1.8
+3.5 end

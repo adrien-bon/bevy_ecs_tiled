@@ -15,6 +15,8 @@ mod map;
 #[cfg(any(feature = "avian_debug", feature = "rapier_debug"))]
 #[allow(dead_code)]
 pub mod physics;
+#[allow(dead_code)]
+pub mod showcase;
 
 #[derive(Default)]
 pub struct HelperPlugin;
@@ -29,10 +31,27 @@ impl Plugin for HelperPlugin {
         ));
         // Display all debug gizmos, which can be toggled using the F2 key.
         #[cfg(feature = "debug")]
-        app.add_plugins(TiledDebugPluginGroup.set(TiledDebugTogglePlugin {
-            key: Some(KeyCode::F2),
-        }));
-        app.add_systems(Startup, (setup_help_text, setup_diagnostics_overlay));
+        {
+            let debug = TiledDebugPluginGroup.set(TiledDebugTogglePlugin {
+                key: Some(KeyCode::F2),
+            });
+            if showcase::is_active() {
+                // Keep showcase captures readable: no per-tile labels nor axis gizmos.
+                app.add_plugins(
+                    debug
+                        .build()
+                        .disable::<bevy_ecs_tiled::debug::tiles::TiledDebugTilesPlugin>()
+                        .disable::<bevy_ecs_tiled::debug::axis::TiledDebugAxisPlugin>(),
+                );
+            } else {
+                app.add_plugins(debug);
+            }
+        }
+        // Scripted capture for the showcase GIFs: does nothing unless `SHOWCASE` is set.
+        app.add_plugins(showcase::ShowcasePlugin);
+        if !showcase::is_active() {
+            app.add_systems(Startup, (setup_help_text, setup_diagnostics_overlay));
+        }
         app.add_systems(Update, (camera::movement, map::rotate));
     }
 }

@@ -27,6 +27,9 @@ mod patrol;
 mod platform;
 mod player;
 mod prop;
+#[allow(dead_code)]
+#[path = "../helper/showcase.rs"]
+mod showcase;
 mod trigger;
 
 fn main() {
@@ -80,6 +83,8 @@ fn main() {
         trigger::plugin,
         controller::plugin,
         minimap::plugin,
+        // Scripted capture for the showcase GIFs: does nothing unless `SHOWCASE` is set.
+        showcase::ShowcasePlugin,
     ));
 
     // By default, the plugin does not export user properties.

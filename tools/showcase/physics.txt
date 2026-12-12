@@ -1,0 +1,20 @@
+# Showcase: a small platformer where colliders, props, enemies and triggers come from Tiled.
+# example: demo_platformer
+# gif: 20 640 50
+0.0 window 800 450
+0.0 hide_ui
+0.0 zoom 2.0
+0.2 caption Physics and game logic defined in Tiled
+0.5 record
+# Push the small crate off the spawn platform
+0.6 press KeyA
+1.8 release KeyA
+# Fall down and push the crates against the enemy, then get teleported
+1.9 press KeyD
+3.0 release KeyD
+3.0 press KeyA
+4.0 release KeyA
+4.1 press KeyD
+# Climb the hill up to the exit sign
+7.0 release KeyD
+7.2 end

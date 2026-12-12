@@ -30,12 +30,24 @@ fn startup(mut commands: Commands, asset_server: Res<AssetServer>) {
     // Spawn a 2D camera (required by Bevy)
     commands.spawn(Camera2d);
 
-    // Load and spawn the world
-    commands.spawn((
-        TiledWorld(asset_server.load("worlds/orthogonal.world")),
+    // Load and spawn the world (an other world can be given on the command line)
+    let world = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| String::from("worlds/orthogonal.world"));
+    let is_isometric = world.contains("isometric");
+    let mut entity = commands.spawn((
+        TiledWorld(asset_server.load(world)),
         TilemapAnchor::Center,
         TiledWorldStreaming::new(200., 200.),
     ));
+    if is_isometric {
+        // For isometric maps: sort chunks along the y-axis so tiles overlap correctly
+        // (see the `world_orientation` example).
+        entity.insert(TilemapRenderSettings {
+            render_chunk_size: UVec2::new(64, 1),
+            y_sort: true,
+        });
+    }
 
     // Add a helper text to display current streaming area
     commands

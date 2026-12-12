@@ -24,12 +24,24 @@ fn startup(mut commands: Commands, asset_server: Res<AssetServer>) {
     // Spawn a 2D camera (required by Bevy)
     commands.spawn(Camera2d);
 
-    // Load a map then spawn it
-    commands.spawn((
+    // Load a map then spawn it (an other map can be given on the command line)
+    let map = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| String::from("maps/orthogonal/finite.tmx"));
+    let is_isometric = map.contains("isometric");
+    let mut entity = commands.spawn((
         // Only the [`TiledMap`] component is actually required to spawn a map.
-        TiledMap(asset_server.load("maps/orthogonal/finite.tmx")),
+        TiledMap(asset_server.load(map)),
         // But you can add extra components to change the defaults settings and how
         // your map is actually displayed
         TilemapAnchor::Center,
     ));
+    if is_isometric {
+        // For isometric maps: sort chunks along the y-axis so tiles overlap correctly
+        // (see the `orientation_isometric` example).
+        entity.insert(TilemapRenderSettings {
+            render_chunk_size: UVec2::new(64, 1),
+            y_sort: true,
+        });
+    }
 }

@@ -1,0 +1,18 @@
+# Showcase (Bevy side of the 'hot_reload' GIF): replay map saves recorded with watch_saves.py.
+# Generate the whole GIF with tools/showcase/hot_reload.sh (or `just showcase-hot-reload`).
+# The Tiled side is a screen recording (tools/showcase/hot_reload/tiled_capture.gif), sped up
+# x3: saves happen at 13.6 s, 22.0 s and 36.3 s in the clip, i.e. 4.5 s, 7.3 s and 12.1 s in
+# the GIF (+0.5 s: recording start).
+# example: properties_basic
+# gif: 20 480 60
+0.0 window 800 450
+0.0 hide_ui
+0.1 press F2
+0.2 release F2
+0.0 camera 125 140 0.7
+0.2 caption Live reload of maps and properties
+0.5 record
+5.0 copy tools/showcase/hot_reload/save_01.tmx assets/maps/hexagonal/finite_pointy_top_odd.tmx
+7.8 copy tools/showcase/hot_reload/save_02.tmx assets/maps/hexagonal/finite_pointy_top_odd.tmx
+12.6 copy tools/showcase/hot_reload/save_03.tmx assets/maps/hexagonal/finite_pointy_top_odd.tmx
+14.6 end
