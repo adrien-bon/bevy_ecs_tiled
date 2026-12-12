@@ -1,3 +1,5 @@
+![bevy_ecs_tiled logo](https://raw.githubusercontent.com/adrien-bon/bevy_ecs_tiled/main/res/logo.svg)
+
 # bevy_ecs_tiled
 
 [![Crates.io](https://img.shields.io/crates/v/bevy_ecs_tiled)](https://crates.io/crates/bevy_ecs_tiled)

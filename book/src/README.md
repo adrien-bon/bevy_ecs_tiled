@@ -1,3 +1,5 @@
+![bevy_ecs_tiled logo](images/logo.svg)
+
 # Introduction
 
 {{ #include intro.md }}
