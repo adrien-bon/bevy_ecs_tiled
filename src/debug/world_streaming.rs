@@ -14,6 +14,7 @@ use crate::prelude::*;
 use bevy::{
     color::palettes::css::{BLUE, FUCHSIA, GREEN, LIME, RED, WHITE, YELLOW},
     prelude::*,
+    shape::BoundingVolume,
 };
 
 /// Configuration for the [`TiledDebugWorldStreamingPlugin`].
@@ -78,7 +79,7 @@ impl Plugin for TiledDebugWorldStreamingPlugin {
 }
 
 fn draw_camera_rect(
-    camera_query: Query<&Transform, With<Camera>>,
+    camera_query: Query<(&Transform, Option<&Projection>), With<Camera>>,
     world_query: Query<&TiledWorldStreaming>,
     config: Res<TiledDebugWorldStreamingConfig>,
     mut gizmos: Gizmos<TiledDebugGizmos>,
@@ -87,15 +88,15 @@ fn draw_camera_rect(
         return;
     };
     for world_streaming in world_query.iter() {
-        let Some(area) = world_streaming.area() else {
-            continue;
-        };
-        for camera_transform in camera_query.iter() {
-            let position = Vec2::new(
-                camera_transform.translation.x,
-                camera_transform.translation.y,
+        for (camera_transform, projection) in camera_query.iter() {
+            let Some(area) = world_streaming.camera_area(camera_transform, projection) else {
+                continue;
+            };
+            gizmos.rect_2d(
+                Isometry2d::from_translation(area.center()),
+                area.half_size() * 2.,
+                color,
             );
-            gizmos.rect_2d(Isometry2d::from_translation(position), area * 2., color);
         }
     }
 }

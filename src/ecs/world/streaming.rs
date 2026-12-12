@@ -24,13 +24,15 @@ pub enum TiledWorldStreaming {
     Disabled,
     /// Only spawn the maps overlapping an area centered on each [`Camera`].
     ///
-    /// The value is the half size of this area, in pixels: a map is spawned if its rectangle overlaps
-    /// the `[camera - area, camera + area]` rectangle.
+    /// The value is the half size of this area, in screen pixels: a map is spawned if its bounding box overlaps
+    /// the `[camera - area * scale, camera + area * scale]` rectangle, where `scale` is the camera
+    /// [`OrthographicProjection::scale`] (ie. its zoom level, `1.` for other projections).
+    /// The area then covers the same part of the screen whatever the camera zoom.
     Area(Vec2),
 }
 
 impl TiledWorldStreaming {
-    /// Only spawn the maps within `half_width` and `half_height` pixels around each [`Camera`].
+    /// Only spawn the maps within `half_width` and `half_height` screen pixels around each [`Camera`].
     pub fn new(half_width: f32, half_height: f32) -> Self {
         Self::Area(Vec2::new(half_width, half_height))
     }
@@ -41,6 +43,30 @@ impl TiledWorldStreaming {
             Self::Disabled => None,
             Self::Area(area) => Some(*area),
         }
+    }
+
+    /// Area around the given [`Camera`] where maps are spawned, in world space,
+    /// or [`None`] if streaming is disabled.
+    ///
+    /// The area is scaled according to the camera [`OrthographicProjection::scale`].
+    pub(crate) fn camera_area(
+        &self,
+        camera_transform: &Transform,
+        projection: Option<&Projection>,
+    ) -> Option<Aabb2d> {
+        let scale = match projection {
+            Some(Projection::Orthographic(ortho)) => ortho.scale,
+            _ => 1.,
+        };
+        self.area().map(|area| {
+            Aabb2d::new(
+                Vec2::new(
+                    camera_transform.translation.x,
+                    camera_transform.translation.y,
+                ),
+                area * scale,
+            )
+        })
     }
 }
 
@@ -55,7 +81,7 @@ pub(crate) fn plugin(app: &mut App) {
 fn handle_world_streaming(
     // Do not filter on `Changed<Transform>`: we need all cameras every frame, otherwise
     // a frame where no camera moved would be seen as "no map visible" and despawn every map.
-    camera_query: Query<&Transform, With<Camera>>,
+    camera_query: Query<(&Transform, Option<&Projection>), With<Camera>>,
     worlds: Res<Assets<TiledWorldAsset>>,
     maps: Res<Assets<TiledMapAsset>>,
     asset_server: Res<AssetServer>,
@@ -102,16 +128,13 @@ fn handle_world_streaming(
         let mut to_remove = Vec::new();
         let mut to_spawn = Vec::new();
 
-        if let Some(area) = world_streaming.area() {
+        if world_streaming.area().is_some() {
             // A map can be visible from several cameras: only consider it once
             let mut visible_maps = HashSet::new();
             let cameras: Vec<Aabb2d> = camera_query
                 .iter()
-                .map(|transform| {
-                    Aabb2d::new(
-                        Vec2::new(transform.translation.x, transform.translation.y),
-                        area,
-                    )
+                .filter_map(|(transform, projection)| {
+                    world_streaming.camera_area(transform, projection)
                 })
                 .collect();
             // Check which map is visible by testing them against each camera (if there are multiple)
@@ -315,6 +338,55 @@ mod tests {
                 .map(|(id, _)| id)
                 .collect();
             assert_eq!(spawned, expected, "camera at {position}");
+        }
+    }
+
+    /// Streaming area is given in screen pixels: it grows with the camera zoom level.
+    #[test]
+    fn streaming_area_follows_camera_zoom() {
+        let mut app = streaming_app();
+        let handle = load_world(&mut app, "tests/chunking/two_maps.world");
+
+        // With a TopLeft anchor, first map (64x64 px) covers x in [0, 64] and y in [-64, 0]:
+        // camera is 36 px away from its right edge.
+        let camera = app
+            .world_mut()
+            .spawn((
+                Camera::default(),
+                Transform::from_xyz(100., -32., 0.),
+                Projection::Orthographic(OrthographicProjection::default_2d()),
+            ))
+            .id();
+        let world_entity = app
+            .world_mut()
+            .spawn((
+                TiledWorld(handle),
+                TiledWorldStreaming::new(10., 10.),
+                TilemapAnchor::TopLeft,
+            ))
+            .id();
+
+        for (scale, expected) in [
+            // Area covers x in [90, 110]
+            (1., vec![]),
+            // Zoom out: area covers x in [60, 140]
+            (4., vec![WorldMapId(0)]),
+            // Zoom in again
+            (0.5, vec![]),
+        ] {
+            let mut projection = app.world_mut().get_mut::<Projection>(camera).unwrap();
+            let Projection::Orthographic(ortho) = projection.as_mut() else {
+                unreachable!();
+            };
+            ortho.scale = scale;
+            for _ in 0..3 {
+                app.update();
+            }
+            let spawned: Vec<WorldMapId> = spawned_maps(&mut app, world_entity)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
+            assert_eq!(spawned, expected, "camera scale {scale}");
         }
     }
 
