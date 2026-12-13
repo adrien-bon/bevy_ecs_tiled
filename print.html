@@ -13,8 +13,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
-        <link rel="icon" href="favicon-de23e50b.svg">
-        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="icon" href="favicon-0aef5b78.svg">
+        <link rel="shortcut icon" href="favicon-ba112373.png">
         <link rel="stylesheet" href="css/variables-8adf115d.css">
         <link rel="stylesheet" href="css/general-e96d0476.css">
         <link rel="stylesheet" href="css/chrome-d279d366.css">
@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-39d7f1c4.js";
+            window.path_to_searchindex_js = "searchindex-12ffc076.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-a898eaa9.js"></script>
@@ -175,7 +175,8 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
+                        <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/logo.svg" alt="bevy_ecs_tiled logo"><span class="img-wrapper"><img src="images/logo.svg" alt="bevy_ecs_tiled logo"></span></label></p>
+<h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
 <p><a href="https://github.com/adrien-bon/bevy_ecs_tiled"><code>bevy_ecs_tiled</code></a> is a <a href="https://bevyengine.org/">Bevy</a> plugin for working with 2D tilemaps created using the <a href="https://www.mapeditor.org/">Tiled map editor</a>.</p>
 <p>It leverages the official <a href="https://github.com/mapeditor/rs-tiled">Tiled Rust bindings</a> for parsing and loading Tiled map files, and uses the <a href="https://github.com/StarArawn/bevy_ecs_tilemap"><code>bevy_ecs_tilemap</code> crate</a> for efficient rendering.</p>
 <p>This plugin aims to provide a simple and ergonomic workflow for integrating Tiled into your Bevy 2D games, letting you focus on game design while handling the technical details of map loading, rendering, and entity management.</p>
@@ -1806,10 +1807,10 @@ fn main() {
 One text is drawn per tile, every frame: on large maps, this plugin can be expensive.</p>
 </blockquote>
 <h3 id="map-bounding-boxes"><a class="header" href="#map-bounding-boxes">Map bounding boxes</a></h3>
-<p>The <code>TiledDebugMapAabbPlugin</code> draws two rectangles for each map:</p>
+<p>The <code>TiledDebugMapAabbPlugin</code> draws two rectangles around the rendered tiles of each map, including tiles images bigger than the grid cells (for instance isometric tiles drawing a building):</p>
 <ul>
-<li>in orange, the AABB of the tiles grid as computed by <code>bevy_ecs_tilemap</code> (ie. where tiles are actually rendered);</li>
-<li>in aqua, the AABB obtained by converting the map corners from Tiled coordinates to world space.</li>
+<li>in orange, the AABB of the map tilemaps as computed by <code>bevy_ecs_tilemap</code> (ie. where tiles are actually rendered);</li>
+<li>in aqua, the AABB obtained by converting the map corners from Tiled coordinates to world space, enlarged to contain tiles images. World streaming uses this AABB to decide whether a map is visible.</li>
 </ul>
 <p>Both rectangles should overlap, whatever the map orientation or <code>TilemapAnchor</code>.
 If they do not, there is probably an issue with coordinates conversion: objects and image layers may not be positioned where you expect them.
@@ -1834,8 +1835,8 @@ fn main() {
 <h3 id="world-streaming"><a class="header" href="#world-streaming">World streaming</a></h3>
 <p>The <code>TiledDebugWorldStreamingPlugin</code> draws, for each world:</p>
 <ul>
-<li>a rectangle around each map of the world, colors being cycled from a list;</li>
-<li>if <code>TiledWorldStreaming</code> is set, a red rectangle centered on the camera: maps overlapping this area are spawned, the others are despawned.</li>
+<li>a rectangle around each map of the world, colors being cycled from a list: it is the AABB of the rendered tiles used by world streaming, which follows the world rotation and scale and matches the rectangles of the <code>TiledDebugMapAabbPlugin</code>;</li>
+<li>if <code>TiledWorldStreaming</code> is set, a red rectangle centered on the camera, scaled with the camera zoom: maps overlapping this area are spawned, the others are despawned.</li>
 </ul>
 <p>It helps tuning the streaming area and checking maps alignment within a world.
 Set <code>streaming_area_color</code> to <code>None</code> or <code>maps_colors_list</code> to an empty list in <code>TiledDebugWorldStreamingConfig</code> to hide one or the other.</p>
