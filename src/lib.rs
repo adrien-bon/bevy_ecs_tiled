@@ -10,8 +10,8 @@
 //!
 #![doc = include_str!("../book/src/getting-started.md")]
 #![doc(
-    html_logo_url = "https://raw.githubusercontent.com/adrien-bon/bevy_ecs_tiled/main/res/logo_icon.svg",
-    html_favicon_url = "https://raw.githubusercontent.com/adrien-bon/bevy_ecs_tiled/main/res/logo_icon.png"
+    html_logo_url = "https://raw.githubusercontent.com/adrien-bon/bevy_ecs_tiled/main/branding/logo_icon.svg",
+    html_favicon_url = "https://raw.githubusercontent.com/adrien-bon/bevy_ecs_tiled/main/branding/logo_icon.png"
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]

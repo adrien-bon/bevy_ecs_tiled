@@ -1,6 +1,4 @@
-![bevy_ecs_tiled logo](https://raw.githubusercontent.com/adrien-bon/bevy_ecs_tiled/main/res/logo.svg)
-
-# bevy_ecs_tiled
+![bevy_ecs_tiled logo](branding/logo.svg)
 
 [![Crates.io](https://img.shields.io/crates/v/bevy_ecs_tiled)](https://crates.io/crates/bevy_ecs_tiled)
 [![docs](https://docs.rs/bevy_ecs_tiled/badge.svg)](https://docs.rs/bevy_ecs_tiled/)
@@ -42,19 +40,19 @@ This plugin aims to provide a simple and ergonomic workflow for integrating Tile
 
 **Load orthogonal, isometric and hexagonal maps:**
 
-![Orthogonal, isometric and hexagonal maps](./res/showcase_orientations.gif)
+![Orthogonal, isometric and hexagonal maps](./media/showcase_orientations.gif)
 
 **Define physics colliders and game logic directly in Tiled:**
 
-![A small platformer whose colliders, props, enemies and triggers come from Tiled](./res/showcase_physics.gif)
+![A small platformer whose colliders, props, enemies and triggers come from Tiled](./media/showcase_physics.gif)
 
 **Use several maps to build a huge world, streamed around the camera:**
 
-![A Tiled world whose maps are loaded and unloaded around the camera](./res/showcase_world_streaming.gif)
+![A Tiled world whose maps are loaded and unloaded around the camera](./media/showcase_world_streaming.gif)
 
 **Edit your maps and Bevy components in Tiled, see them hot-reloaded in your game:**
 
-![Tiled editor next to a Bevy game which reloads the map and its custom properties each time it is saved](./res/showcase_hot_reload.gif)
+![Tiled editor next to a Bevy game which reloads the map and its custom properties each time it is saved](./media/showcase_hot_reload.gif)
 
 ---
 

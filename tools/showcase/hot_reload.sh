@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generate res/showcase_hot_reload.gif: a screen recording of Tiled (left) next to the
+# Generate media/showcase_hot_reload.gif: a screen recording of Tiled (left) next to the
 # `properties_basic` example (right), which hot-reloads the map each time it is saved.
 #
 # Inputs, in tools/showcase/hot_reload/:
@@ -36,5 +36,5 @@ python3 -I "$TOOLS/side_by_side.py" \
     --speed 3 --hold 2 --fps 20 --height 275 --left-crop 1056x578+0+86 --right-width 0.8
 
 gifski --quiet --fps 20 --quality 60 --lossy-quality 50 \
-    -o "$ROOT/res/showcase_hot_reload.gif" "$WORK"/hot_reload_composite/frame_*.png
-echo "$ROOT/res/showcase_hot_reload.gif: $(du -h "$ROOT/res/showcase_hot_reload.gif" | cut -f1)"
+    -o "$ROOT/media/showcase_hot_reload.gif" "$WORK"/hot_reload_composite/frame_*.png
+echo "$ROOT/media/showcase_hot_reload.gif: $(du -h "$ROOT/media/showcase_hot_reload.gif" | cut -f1)"

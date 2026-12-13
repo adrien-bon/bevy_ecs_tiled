@@ -8,7 +8,7 @@
 #   # example: <example name>        (required)
 #   # args: <example arguments>      (optional)
 #   # gif: <fps> <width> <quality>   (optional, default: 20 720 70)
-# Frames are written to target/showcase/<scene>/ and the GIF to res/showcase_<scene>.gif.
+# Frames are written to target/showcase/<scene>/ and the GIF to media/showcase_<scene>.gif.
 # Set SHOWCASE_NO_GIF=1 to only capture frames (e.g. for a scene that is part of a composite GIF).
 set -euo pipefail
 
@@ -32,4 +32,4 @@ BIN="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys
 BEVY_ASSET_ROOT="$ROOT" SHOWCASE="$SCRIPT" SHOWCASE_OUT="$OUT" "$BIN" $ARGS
 
 [[ "${SHOWCASE_NO_GIF:-0}" == "1" ]] && exit 0
-"$ROOT/tools/showcase/make_gif.sh" "$OUT" "$ROOT/res/showcase_$SCENE.gif" "$FPS" "$WIDTH" "$QUALITY"
+"$ROOT/tools/showcase/make_gif.sh" "$OUT" "$ROOT/media/showcase_$SCENE.gif" "$FPS" "$WIDTH" "$QUALITY"

@@ -79,12 +79,12 @@ book-prepare-env:
 showcase-scene scene:
     tools/showcase/record.sh {{ scene }}
 
-# Regenerate every showcase GIF in res/
+# Regenerate every showcase GIF in media/
 showcase:
     tools/showcase/record.sh physics
     tools/showcase/record.sh world_streaming
     for part in orthogonal isometric hexagonal; do SHOWCASE_NO_GIF=1 tools/showcase/record.sh orientation_$part; done
-    tools/showcase/make_gif.sh target/showcase/orientation_orthogonal:target/showcase/orientation_isometric:target/showcase/orientation_hexagonal res/showcase_orientations.gif 20 640 60
+    tools/showcase/make_gif.sh target/showcase/orientation_orthogonal:target/showcase/orientation_isometric:target/showcase/orientation_hexagonal media/showcase_orientations.gif 20 640 60
     tools/showcase/hot_reload.sh
 
 # Regenerate the hot-reload showcase GIF (Tiled recording next to the game)

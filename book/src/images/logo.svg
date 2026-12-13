@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 760 256" width="480" height="162"><polygon points="247.5,151.0 207.7,174.0 167.8,151.0 167.8,105.0 207.7,82.0 247.5,105.0" fill="#5b9be0" stroke="#232326" stroke-width="3.5" stroke-linejoin="round"/><polygon points="207.7,220.0 167.8,243.0 128.0,220.0 128.0,174.0 167.8,151.0 207.7,174.0" fill="#3c7fc9" stroke="#232326" stroke-width="3.5" stroke-linejoin="round"/><polygon points="128.0,220.0 88.2,243.0 48.3,220.0 48.3,174.0 88.2,151.0 128.0,174.0" fill="#2a5f9e" stroke="#232326" stroke-width="3.5" stroke-linejoin="round"/><polygon points="88.2,151.0 48.3,174.0 8.5,151.0 8.5,105.0 48.3,82.0 88.2,105.0" fill="#4a8bd6" stroke="#232326" stroke-width="3.5" stroke-linejoin="round"/><polygon points="128.0,82.0 88.2,105.0 48.3,82.0 48.3,36.0 88.2,13.0 128.0,36.0" fill="#6fa8e6" stroke="#232326" stroke-width="3.5" stroke-linejoin="round"/><polygon points="207.7,82.0 167.8,105.0 128.0,82.0 128.0,36.0 167.8,13.0 207.7,36.0" fill="#336fb3" stroke="#232326" stroke-width="3.5" stroke-linejoin="round"/><polygon points="167.8,151.0 128.0,174.0 88.2,151.0 88.2,105.0 128.0,82.0 167.8,105.0" fill="#eef3fa" stroke="#232326" stroke-width="3.5" stroke-linejoin="round"/><g transform="translate(130,150) scale(0.78) translate(-128,-168)"><g id="bird">
- <ellipse cx="128" cy="172" rx="30" ry="8" fill="#232326" opacity="0.25"/>
- <g id="legs" stroke="#e0803a" stroke-width="4" stroke-linecap="round"><line x1="122" y1="140" x2="118" y2="168"/><line x1="134" y1="140" x2="136" y2="168"/></g>
- <g id="body">
-  <path d="M90 130 C86 104 118 82 150 84 C174 88 172 124 152 138 C132 152 94 154 90 130 Z"/>
-  <circle cx="156" cy="84" r="21"/>
-  <path d="M96 120 L56 138 L66 124 L54 116 L94 108 Z"/>
- </g>
- <use xlink:href="#body" fill="none" stroke="#ffffff" stroke-width="6" stroke-linejoin="round"/>
- <use xlink:href="#body" fill="#232326"/>
- <path d="M174 78 L198 88 L174 96 Z" fill="#e0803a" stroke="#232326" stroke-width="2" stroke-linejoin="round"/>
- <circle cx="162" cy="80" r="5.5" fill="#ffffff"/><circle cx="163.5" cy="80" r="2.6" fill="#232326"/>
- <path d="M152 106 C140 94 110 100 84 122 C106 129 136 127 152 116 Z" fill="#4a4a52" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
- <path d="M144 110 Q120 108 100 119" fill="none" stroke="#6b6b75" stroke-width="2.5" stroke-linecap="round"/>
-</g></g><text x="282" y="150" textLength="460" lengthAdjust="spacingAndGlyphs" font-family="'Fira Sans','Segoe UI',Helvetica,Arial,sans-serif" font-size="56" font-weight="700"><tspan fill="#e0803a">bevy</tspan><tspan fill="#8a8f98">_ecs_</tspan><tspan fill="#3c7fc9">tiled</tspan></text></svg>
+../../../branding/logo.svg
