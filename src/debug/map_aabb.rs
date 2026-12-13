@@ -390,6 +390,10 @@ mod tests {
     /// Rendered tiles AABB must contain the map grid AABB and the image of each tile,
     /// as positioned when rendering the map.
     #[test]
+    #[cfg_attr(
+        feature = "atlas",
+        ignore = "image collection tilesets are skipped with the atlas feature"
+    )]
     fn render_aabb_contains_tiles_images() {
         let (app, maps) = load_maps(&[
             "maps/orthogonal",
@@ -445,6 +449,10 @@ mod tests {
     /// Only the tilesets used by tiles layers are taken into account: a tileset only used by objects,
     /// with images much bigger than the grid, does not change the rendered tiles AABB.
     #[test]
+    #[cfg_attr(
+        feature = "atlas",
+        ignore = "image collection tilesets are skipped with the atlas feature"
+    )]
     fn render_aabb_ignores_objects_tilesets() {
         let mut app = maps_app();
         let handle = load_map(&mut app, "tests/loader/objects_only_tileset.tmx");
@@ -476,6 +484,10 @@ mod tests {
     /// Isometric tiles drawing buildings (256x352 px) overflow their grid cell (232x110 px):
     /// the image keeps the cell bottom-left corner, so it overflows on the right and on the top.
     #[test]
+    #[cfg_attr(
+        feature = "atlas",
+        ignore = "image collection tilesets are skipped with the atlas feature"
+    )]
     fn render_aabb_isometric_overflow() {
         let (app, maps) = load_maps(&["worlds/isometric"]);
         let assets = app.world().resource::<Assets<TiledMapAsset>>();

@@ -7,7 +7,7 @@
 //! When enabled, the plugin draws a rectangle for the streaming area around each camera (scaled with the camera zoom)
 //! and for each map boundary. Map boundaries are the ones used by world streaming: they include tiles images
 //! overflowing the map grid, follow the world rotation and scale, and match the rendered tiles AABB drawn by
-//! [`TiledDebugMapAabbPlugin`](super::map_aabb::TiledDebugMapAabbPlugin) (see [`TiledMapAsset::render_aabb`]).
+//! [`TiledDebugMapAabbPlugin`] (see [`TiledMapAsset::render_aabb`]).
 
 use super::tiled_debug_gizmos_enabled;
 use crate::prelude::*;
